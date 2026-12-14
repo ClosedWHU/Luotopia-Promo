@@ -26,10 +26,12 @@ jobs:
           fi
           ffmpeg -version
           swift --version
-      - name: Render videos, subtitles and cover
-        run: |
-          python3 render.py
-          python3 render_music.py
+      - name: Render video, subtitles and cover
+        timeout-minutes: 10
+        run: python3 render.py
+      - name: Mix the score
+        timeout-minutes: 5
+        run: python3 render_music.py
       - name: Verify release files
         run: |
           for video in final/*.mp4; do

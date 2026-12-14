@@ -7,6 +7,7 @@ import argparse
 from bisect import bisect_right
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parent
 WORK = ROOT / "build"
 FINAL = ROOT / "final"
 CAPTURES = ROOT / "captures"
+ARTWORK = ROOT / "artwork"
 FONT = "/System/Library/Fonts/Hiragino Sans GB.ttc"
 FPS = 30
 WIDTH = 1920
@@ -229,8 +231,29 @@ def unpack_captures(frames: Path) -> None:
         ffmpeg("-i", str(CAPTURES / f"{name}.mkv"), "-start_number", "0", str(destination / "%d.png"))
 
 
+def refresh_artwork() -> None:
+    ARTWORK.mkdir(exist_ok=True)
+    scene_file = WORK / "scenes.json"
+    scene_file.write_text(json.dumps(SCENES, ensure_ascii=False), encoding="utf-8")
+    swift_binary = WORK / "render_stills"
+    subprocess.run(["swiftc", str(ROOT / "render_stills.swift"), "-o", str(swift_binary)], check=True)
+    subprocess.run([str(swift_binary), str(scene_file)], cwd=ROOT, check=True)
+    stills = WORK / "stills"
+    for filename in ["phone-chrome.png", *(f"{i:02d}-{scene['name']}.png" for i, scene in enumerate(SCENES) if i)]:
+        shutil.copyfile(stills / filename, ARTWORK / filename)
+    ffmpeg(
+        "-framerate", str(FPS), "-i", str(stills / "intro-frames" / "%d.png"),
+        "-vf", f"scale={WIDTH}:{HEIGHT},setsar=1,format=yuv420p",
+        "-frames:v", str(round(SCENES[0]["duration"] * FPS)),
+        "-c:v", "libx264", "-crf", "17", str(ARTWORK / "intro.mp4"),
+    )
+
+
 def render_scene(index: int, scene: dict, frames: Path) -> Path:
-    image = WORK / "stills" / f"{index:02d}-{scene['name']}.png"
+    if scene.get("intro"):
+        return ARTWORK / "intro.mp4"
+
+    image = ARTWORK / f"{index:02d}-{scene['name']}.png"
     output = WORK / f"scene-{index:02d}.mp4"
     frame_count = round(scene["duration"] * FPS)
     backdrop = f"scale={WIDTH}:{HEIGHT},setsar=1,format=yuv420p,loop=-1:1:0"
@@ -238,16 +261,6 @@ def render_scene(index: int, scene: dict, frames: Path) -> Path:
         "-map", "[v]", "-frames:v", str(frame_count),
         "-c:v", "libx264", "-crf", "17", str(output),
     )
-    if scene.get("intro"):
-        sequence = WORK / "stills" / "intro-frames" / "%d.png"
-        ffmpeg(
-            "-framerate", str(FPS), "-i", str(sequence),
-            "-filter_complex",
-            f"[0:v]scale={WIDTH}:{HEIGHT},setsar=1,format=yuv420p[v]",
-            *encode,
-        )
-        return output
-
     if scene.get("endCard"):
         ffmpeg(
             "-framerate", str(FPS), "-i", str(image),
@@ -267,7 +280,7 @@ def render_scene(index: int, scene: dict, frames: Path) -> Path:
         ffmpeg(
             "-framerate", str(FPS), "-i", str(image),
             "-framerate", str(FPS), "-i", str(sequence / "%d.png"),
-            "-framerate", str(FPS), "-i", str(WORK / "stills" / "phone-chrome.png"),
+            "-framerate", str(FPS), "-i", str(ARTWORK / "phone-chrome.png"),
             "-filter_complex",
             f"[0:v]{backdrop}[bg];"
             "[1:v]scale=832:1800:flags=lanczos,setsar=1,format=rgba,"
@@ -303,11 +316,6 @@ def scene_timing() -> tuple[list[float], float]:
 
 def render_video(frames: Path) -> None:
     FINAL.mkdir(parents=True, exist_ok=True)
-    scene_file = WORK / "scenes.json"
-    scene_file.write_text(json.dumps(SCENES, ensure_ascii=False), encoding="utf-8")
-    swift_binary = WORK / "render_stills"
-    subprocess.run(["swiftc", "render_stills.swift", "-o", str(swift_binary)], check=True)
-    subprocess.run([str(swift_binary), str(scene_file)], check=True)
     inputs: list[str] = []
     starts, duration = scene_timing()
     for index, scene in enumerate(SCENES):
@@ -360,9 +368,12 @@ if __name__ == "__main__":
     source.add_argument("--frames", type=Path, help="reuse an existing LT_PROMO_OUT directory")
     source.add_argument("--record", action="store_true", help="record again from a local App workspace")
     source.add_argument("--pack-frames", type=Path, help="replace bundled captures from an LT_PROMO_OUT directory")
+    source.add_argument("--refresh-artwork", action="store_true", help="rebuild bundled artwork on a macOS desktop")
     args = parser.parse_args()
     WORK.mkdir(parents=True, exist_ok=True)
-    if args.pack_frames:
+    if args.refresh_artwork:
+        refresh_artwork()
+    elif args.pack_frames:
         pack_captures(args.pack_frames.resolve())
     elif args.frames:
         frames = args.frames.resolve()

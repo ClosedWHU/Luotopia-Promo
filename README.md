@@ -32,6 +32,8 @@ python3 render_music.py
 
 录屏更新时，使用 App 工作区的宣传片录制入口 `test/screenshots/app_screenshots_test.dart` 写出 `LT_PROMO_OUT` 目录。`python3 render.py --frames <目录>` 可先预览这批帧，确认后用 `python3 render.py --pack-frames <目录>` 替换仓库的录屏素材。持有录制代码的维护者也可设置 `LT_PROMO_APP` 指向本地 App 工作区，用 `python3 render.py --record` 录制并渲染。
 
+`artwork/` 保存已审阅的片头和版式底稿，使 GitHub 托管 runner 无需启动 AppKit 图形会话。修改片头、布局或文案后，在 macOS 桌面运行 `python3 render.py --refresh-artwork` 更新底稿，再重新构建成片。
+
 `render_music.py` 合成钢琴、竖琴、短拨弦和鼓刷，`render_ensemble.swift` 使用 macOS 内置音色库渲染长笛。高音区竖琴用尾音相叠的分解和弦衔接乐句。AI 段以钢琴为主，论坛用长笛接回主题，抽签结果落在合奏上，片尾回到 B 大调。代码中的和声按 D 大调记谱，导出时整体降三个半音。
 
 ## 素材来源
