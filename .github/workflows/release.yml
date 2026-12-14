@@ -1,0 +1,85 @@
+name: Build and publish promo
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v1.1.0. Leave blank to use the run number.
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up FFmpeg
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            brew install ffmpeg
+          fi
+          ffmpeg -version
+          swift --version
+      - name: Render videos, subtitles and cover
+        run: |
+          python3 render.py
+          python3 render_music.py
+      - name: Verify release files
+        run: |
+          for video in final/*.mp4; do
+            ffmpeg -v error -xerror -i "$video" -f null -
+          done
+          silent_hash=$(ffmpeg -v error -i final/luotopia-day-one.mp4 -map 0:v:0 -c copy -f hash -)
+          music_hash=$(ffmpeg -v error -i final/luotopia-day-one-music.mp4 -map 0:v:0 -c copy -f hash -)
+          test "$silent_hash" = "$music_hash"
+          test -z "$(ffprobe -v error -select_streams a -show_entries stream=codec_name -of csv=p=0 final/luotopia-day-one.mp4)"
+          test "$(ffprobe -v error -select_streams a -show_entries stream=codec_name -of csv=p=0 final/luotopia-day-one-music.mp4)" = aac
+          test -s final/luotopia-day-one.srt
+          test -s final/luotopia-day-one-cover.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: promo-release
+          path: final/
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.tag || format('promo-{0}', github.run_number) }}
+    concurrency:
+      group: release-${{ inputs.tag || format('promo-{0}', github.run_number) }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: promo-release
+          path: final/
+      - name: Publish GitHub Release
+        run: |
+          git check-ref-format "refs/tags/$RELEASE_TAG"
+          set -- final/luotopia-day-one.mp4 final/luotopia-day-one-music.mp4 \
+            final/luotopia-day-one.srt final/luotopia-day-one-cover.png
+          if state=$(gh release view --json isDraft,targetCommitish --jq '[.isDraft,.targetCommitish] | @tsv' -- "$RELEASE_TAG" 2>/dev/null); then
+            if [[ "$state" != $'true\t'"$GITHUB_SHA" ]]; then
+              echo 'This tag already has a release. Use a new tag.' >&2
+              exit 1
+            fi
+            gh release upload --clobber -- "$RELEASE_TAG" "$@"
+          else
+            gh release create --draft --target "$GITHUB_SHA" --title "珞家一日 $RELEASE_TAG" \
+              --notes '珞家 App 宣传片，含配乐版、静音版、中文字幕和封面。' -- "$RELEASE_TAG" "$@"
+          fi
+          gh release edit --draft=false -- "$RELEASE_TAG"
