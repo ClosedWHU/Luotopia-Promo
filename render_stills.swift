@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import CoreText
 import Foundation
 import ImageIO
@@ -251,8 +252,8 @@ func drawEndCard(_ scene: Scene, titleFont: NSFont, subtitleColor: NSColor) thro
     let groupTitle = label("珞家 QQ 用户群", font: .systemFont(ofSize: 43, weight: .semibold), color: .white)
     drawCentered(groupTitle, x: 1280, y: 849)
     let groups = [
-        (file: "closedwhu_qrcode.png", caption: "一群（已满）", x: CGFloat(848), color: subtitleColor),
-        (file: "rewhu_qrcode.png", caption: "扫码加入二群", x: CGFloat(1304), color: NSColor.white),
+        (file: "closedwhu_qrcode.png", caption: "一群（已满）", x: CGFloat(848), color: subtitleColor, full: true),
+        (file: "rewhu_qrcode.png", caption: "扫码加入二群", x: CGFloat(1304), color: NSColor.white, full: false),
     ]
     for group in groups {
         let image = try asset("links/\(group.file)")
@@ -262,7 +263,22 @@ func drawEndCard(_ scene: Scene, titleFont: NSFont, subtitleColor: NSColor) thro
         NSBezierPath(roundedRect: card, xRadius: 22, yRadius: 22).addClip()
         NSColor.white.setFill()
         card.fill()
-        image.draw(in: NSRect(x: card.minX, y: card.midY - height / 2, width: card.width, height: height))
+        let rect = NSRect(x: card.minX, y: card.midY - height / 2, width: card.width, height: height)
+        image.draw(in: rect)
+        if group.full {
+            // The bottom square holds the QR code. Keep the group header sharp.
+            let code = NSRect(origin: rect.origin, size: NSSize(width: rect.width, height: rect.width))
+            code.clip()
+            guard let data = image.tiffRepresentation, let source = CIImage(data: data) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            let blurred = source.clampedToExtent()
+                .applyingGaussianBlur(sigma: source.extent.width * 0.025)
+                .cropped(to: source.extent)
+            let overlay = NSImage(size: image.size)
+            overlay.addRepresentation(NSCIImageRep(ciImage: blurred))
+            overlay.draw(in: rect)
+        }
         NSGraphicsContext.restoreGraphicsState()
         let caption = label(group.caption, font: .systemFont(ofSize: 33, weight: .medium), color: group.color)
         drawCentered(caption, x: card.midX, y: 770)

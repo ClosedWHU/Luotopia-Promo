@@ -34,7 +34,9 @@ python3 render_music.py
 
 `artwork/` 保存已审阅的片头和版式底稿，使 GitHub 托管 runner 无需启动 AppKit 图形会话。修改片头、布局或文案后，在 macOS 桌面运行 `python3 render.py --refresh-artwork` 更新底稿，再重新构建成片。
 
-`render_music.py` 合成钢琴、竖琴、短拨弦和鼓刷，`render_ensemble.swift` 使用 macOS 内置音色库渲染长笛。高音区竖琴用尾音相叠的分解和弦衔接乐句。AI 段以钢琴为主，论坛用长笛接回主题，抽签结果落在合奏上，片尾回到 B 大调。代码中的和声按 D 大调记谱，导出时整体降三个半音。
+`render_music.py` 编排钢琴主题、电钢琴、指弹贝斯、尼龙弦吉他和弦乐，并合成鼓点。`render_ensemble.swift` 使用 macOS 内置音色库按音符力度渲染。乐谱按 D 大调记谱，导出时整体降三个半音。AI 段用四个四拍小节延续开头的钢琴主题、切分贝斯和轻鼓，最后一小节引入弦乐衔接论坛。抽签揭晓时合奏，片尾回到 B 大调。
+
+全曲固定 111 BPM，首拍在 0.24 秒。`render.py` 中各场景的 `downbeat` 从 0 开始计拍，`scene_timing()` 根据扫幕时长将转场中点对齐到该拍，画面取最近一帧。翻页和普通点击都不另加提示音。
 
 ## 素材来源
 

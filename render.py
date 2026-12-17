@@ -20,6 +20,8 @@ CAPTURES = ROOT / "captures"
 ARTWORK = ROOT / "artwork"
 FONT = "/System/Library/Fonts/Hiragino Sans GB.ttc"
 FPS = 30
+BEAT = 60 / 111
+FIRST_BEAT = 0.24
 WIDTH = 1920
 HEIGHT = 1080
 HOMEBREW_FFMPEG = Path("/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg")
@@ -31,7 +33,6 @@ FFMPEG = os.environ.get(
 SCENES = [
     {
         "name": "intro",
-        "duration": 2.7,
         "title": "珞家一日",
         "subtitle": "",
         "color": "080e1b",
@@ -39,7 +40,7 @@ SCENES = [
     },
     {
         "name": "schedule",
-        "duration": 5.4,
+        "downbeat": 4,
         "playbackRate": 1.2,
         "title": "武大学生的一天，\n从今天的安排开始",
         "subtitle": "课程表 · 日程 · 待办",
@@ -47,7 +48,7 @@ SCENES = [
     },
     {
         "name": "campus",
-        "duration": 3.2,
+        "downbeat": 13,
         "playbackRate": 1.25,
         "title": "课程、校车、校园服务，\n都在这里",
         "subtitle": "一个校园生活入口",
@@ -55,7 +56,7 @@ SCENES = [
     },
     {
         "name": "empty-classroom",
-        "duration": 3.8,
+        "downbeat": 18,
         "playbackRate": 1.33,
         "title": "找一间现在能用的教室",
         "subtitle": "按节次筛选，查看可用座位",
@@ -63,7 +64,7 @@ SCENES = [
     },
     {
         "name": "ai",
-        "duration": 9.8,
+        "downbeat": 24,
         "playbackRate": 1.5,
         "title": "问一句，课表和地点一起查",
         "subtitle": "AI 助手调用课表、日程和校园地图",
@@ -71,21 +72,21 @@ SCENES = [
     },
     {
         "name": "forum",
-        "duration": 4.5,
+        "downbeat": 40,
         "title": "分享珞珈风景，\n聊聊校园日常",
         "subtitle": "珞家论坛 · 校园生活",
         "color": "2a222b",
     },
     {
         "name": "tongchuang",
-        "duration": 3.7,
+        "downbeat": 48,
         "title": "打开同窗，约个自习",
         "subtitle": "学习互助 · 找到大家都空闲的时间",
         "color": "132932",
     },
     {
         "name": "dining",
-        "duration": 5.0,
+        "downbeat": 54,
         "playbackRate": 1.25,
         "title": "今天吃什么？\n抽一道校园好味",
         "subtitle": "校内餐饮 · 随机选菜",
@@ -93,7 +94,7 @@ SCENES = [
     },
     {
         "name": "end-card",
-        "duration": 4.5,
+        "downbeat": 62,
         "title": "珞家",
         "englishName": "Luotopia",
         "subtitle": "整合校园服务，构建开放生态",
@@ -129,7 +130,7 @@ PHONE_FOCUS = {
     ),
     "ai": (
         (0.69, 1.0, 845), (1.04, 1.48, 845), (1.31, 1.48, 845), (1.55, 1.0, 845),
-        (1.92, 1.0, 180), (2.36, 1.53, 180), (7.90, 1.53, 255), (9.05, 1.0, 255),
+        (1.92, 1.0, 180), (2.36, 1.53, 180), (7.90, 1.53, 255), (8.54, 1.0, 255),
     ),
     "forum": (
         # The tap begins at frame 93. Wait for the gallery at frame 101.
@@ -304,14 +305,22 @@ def srt_time(seconds: float) -> str:
 
 
 def scene_timing() -> tuple[list[float], float]:
-    starts: list[float] = []
-    start = 0.0
-    for index, scene in enumerate(SCENES):
-        starts.append(start)
-        start += scene["duration"]
-        if index + 1 < len(SCENES):
-            start = round(start - TRANSITIONS[SCENES[index + 1]["name"]][0], 3)
-    return starts, start
+    # Snap each wipe independently so frame rounding never accumulates.
+    starts = [0.0]
+    for scene in SCENES[1:]:
+        centre = FIRST_BEAT + scene['downbeat'] * BEAT
+        starts.append(round((centre - TRANSITIONS[scene['name']][0] / 2) * FPS) / FPS)
+    return starts, 37.8
+
+
+def set_scene_durations():
+    starts, duration = scene_timing()
+    for previous, incoming, start, next_start in zip(SCENES, SCENES[1:], starts, starts[1:]):
+        previous['duration'] = next_start - start + TRANSITIONS[incoming['name']][0]
+    SCENES[-1]['duration'] = duration - starts[-1]
+
+
+set_scene_durations()
 
 
 def render_video(frames: Path) -> None:

@@ -5,6 +5,7 @@ struct Note: Decodable {
     let start: Double
     let end: Double
     let pitch: UInt8
+    let velocity: UInt8
 }
 
 struct Part: Decodable {
@@ -24,7 +25,7 @@ struct NoteEvent {
     let frame: Int
     let instrument: Int
     let pitch: UInt8
-    let startsNote: Bool
+    let velocity: UInt8
 }
 
 let scoreURL = URL(fileURLWithPath: CommandLine.arguments[1])
@@ -51,11 +52,11 @@ let instruments = try score.parts.map { part in
 let events = score.parts.enumerated().flatMap { instrument, part in
     part.notes.flatMap { note in
         [NoteEvent(frame: Int((note.start * score.rate).rounded()), instrument: instrument,
-                   pitch: note.pitch, startsNote: true),
+                   pitch: note.pitch, velocity: note.velocity),
          NoteEvent(frame: Int((note.end * score.rate).rounded()), instrument: instrument,
-                   pitch: note.pitch, startsNote: false)]
+                   pitch: note.pitch, velocity: 0)]
     }
-}.sorted { ($0.frame, $0.startsNote ? 1 : 0) < ($1.frame, $1.startsNote ? 1 : 0) }
+}.sorted { ($0.frame, $0.velocity) < ($1.frame, $1.velocity) }
 
 try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: capacity)
 try engine.start()
@@ -68,8 +69,8 @@ while frame < score.frames {
     while eventIndex < events.count && events[eventIndex].frame == frame {
         let event = events[eventIndex]
         let instrument = instruments[event.instrument]
-        if event.startsNote {
-            instrument.startNote(event.pitch, withVelocity: 72, onChannel: 0)
+        if event.velocity > 0 {
+            instrument.startNote(event.pitch, withVelocity: event.velocity, onChannel: 0)
         } else {
             instrument.stopNote(event.pitch, onChannel: 0)
         }
